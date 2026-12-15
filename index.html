@@ -254,10 +254,12 @@
         var sentScrollMarks = {};
         var readingMarks = [30, 60, 120, 180];
         var sentReadingMarks = {};
-        var startTime = Date.now();
+        var visibleSeconds = 0;
+        var openedMilestones = new WeakSet();
         var ticking = false;
 
         document.addEventListener('click', function (event) {
+          if (!(event.target instanceof Element)) return;
           var tracked = event.target.closest('[data-ga-event]');
           if (tracked) {
             trackEvent(tracked.dataset.gaEvent, {
@@ -290,6 +292,13 @@
             if (event.target.tagName !== 'DETAILS') return;
             var article = event.target.closest('article');
             var title = article ? article.querySelector('h4, h3') : null;
+            if (event.target.open && article?.dataset.period && !openedMilestones.has(article)) {
+              openedMilestones.add(article);
+              trackEvent('milestone_open', {
+                milestone_title: (title?.textContent || '').trim().slice(0, 100),
+                timeline_period: article.dataset.period,
+              });
+            }
             trackEvent('details_toggle', {
               details_open: event.target.open,
               details_label: (
@@ -336,16 +345,16 @@
 
         window.setInterval(function () {
           if (document.visibilityState !== 'visible') return;
-          var elapsedSeconds = Math.floor((Date.now() - startTime) / 1000);
+          visibleSeconds += 5;
           readingMarks.forEach(function (mark) {
-            if (elapsedSeconds >= mark && !sentReadingMarks[mark]) {
+            if (visibleSeconds >= mark && !sentReadingMarks[mark]) {
               sentReadingMarks[mark] = true;
               trackEvent('reading_time', { seconds: mark });
             }
           });
-          if (elapsedSeconds >= 10 && !sentReadingMarks.engaged) {
+          if (visibleSeconds >= 10 && !sentReadingMarks.engaged) {
             sentReadingMarks.engaged = true;
-            trackEvent('engaged_session', { seconds: elapsedSeconds });
+            trackEvent('engaged_session', { seconds: visibleSeconds });
           }
         }, 5000);
       }
